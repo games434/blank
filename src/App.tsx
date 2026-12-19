@@ -24,7 +24,7 @@ import type {
 } from "./llm/types";
 import { LossChart } from "./components/LossChart";
 
-const MODEL_URL = "/model/yeobaek_model.json";
+const MODEL_URL = `${import.meta.env.BASE_URL}model/yeobaek_model.json`;
 const MIN_ENCODER_CONFIDENCE = 0.25;
 
 const SUGGESTED_PROMPTS = [
