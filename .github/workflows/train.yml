@@ -1,0 +1,91 @@
+name: Auto-Train Yeobaek LLM
+
+on:
+  push:
+    paths:
+      - "training_sources/**"
+      - "training_data/**"
+      - "scripts/**"
+      - "src/llm/**"
+      - ".github/workflows/train.yml"
+  workflow_dispatch:
+    inputs:
+      gpt_steps:
+        description: "TinyGPT 학습 스텝 수 (예: 2500, 5000, 10000)"
+        required: false
+        default: "3000"
+      encoder_steps:
+        description: "인코더 학습 스텝 수 (예: 300, 500, 1000)"
+        required: false
+        default: "400"
+      batch_size:
+        description: "배치 크기"
+        required: false
+        default: "8"
+      include_repo_code:
+        description: "저장소의 모든 코드 파일(src/ 등)까지 함께 학습"
+        type: boolean
+        required: false
+        default: false
+      resume_from_checkpoint:
+        description: "기존 모델에서 이어서 학습 (false면 처음부터 새로 학습)"
+        type: boolean
+        required: false
+        default: false
+  # 원하면 아래 주석을 해제해 매일 자동 재학습할 수 있습니다.
+  # schedule:
+  #   - cron: "0 18 * * *" # 한국시간 매일 새벽 3시
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full from-scratch training on all files
+        env:
+          GPT_STEPS: ${{ inputs.gpt_steps || '3000' }}
+          ENCODER_STEPS: ${{ inputs.encoder_steps || '400' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '8' }}
+          INCLUDE_REPO_CODE: ${{ inputs.include_repo_code || 'false' }}
+          RESUME_FROM_CHECKPOINT: ${{ inputs.resume_from_checkpoint || 'false' }}
+          SOURCES_DIR: "training_sources"
+          DATASET_PATH: "training_data/dataset.json"
+          OUT_PATH: "public/model/yeobaek_model.json"
+          REPORT_PATH: "public/model/training_report.json"
+        run: npm run train:auto
+
+      - name: Show training summary
+        run: |
+          if [ -f public/model/training_report.json ]; then
+            cat public/model/training_report.json
+          fi
+
+      - name: Commit and push trained model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/model/yeobaek_model.json public/model/training_report.json
+          if git diff --cached --quiet; then
+            echo "변경된 모델 파일이 없습니다."
+          else
+            git commit -m "chore(model): auto-train yeobaek model from repository sources [skip ci]"
+            git push
+          fi
